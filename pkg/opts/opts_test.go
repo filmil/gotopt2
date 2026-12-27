@@ -433,3 +433,43 @@ func TestParseBool(t *testing.T) {
 		})
 	}
 }
+
+func TestRequiredFlags(t *testing.T) {
+	const config = `flags:
+- name: count
+  type: int
+  default: 3
+  required: true
+- name: quiet
+  type: bool
+  required: true
+- name: note
+  type: string
+`
+	for _, tt := range []struct {
+		name    string
+		args    []string
+		missing string
+	}{
+		{"default is not explicit", []string{"--quiet"}, "count"},
+		{"missing bool", []string{"--count=3"}, "quiet"},
+		{"after separator", []string{"--quiet", "--", "--count=3"}, "count"},
+		{"explicit zero and false", []string{"--quiet=false", "--count=0"}, ""},
+		{"explicit default", []string{"--quiet", "--count=3"}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var output strings.Builder
+			err := Run(strings.NewReader(config), tt.args, &output)
+			if tt.missing == "" {
+				if err != nil || output.Len() == 0 {
+					t.Fatalf("output %q, error %v", output.String(), err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tt.missing) || output.Len() != 0 {
+				t.Fatalf("wanted missing %s with no output, got %v and %q", tt.missing, err, output.String())
+			}
+		})
+	}
+	if err := Run(strings.NewReader(config), []string{"--help"}, &strings.Builder{}); err != flag.ErrHelp {
+		t.Fatalf("help returned %v", err)
+	}
+}

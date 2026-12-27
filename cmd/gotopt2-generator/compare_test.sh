@@ -40,6 +40,13 @@ run_test() {
       exit 1
   fi
 
+  if [[ "$name" == "MissingRequired" ]]; then
+      [[ $gotopt2_exit -eq 142 ]]
+      grep -q "missing required flag --count" "$err_gotopt2"
+      grep -q "missing required flag --count" "$err_generator"
+      return
+  fi
+
   if [[ "$name" == "Help" || "$name" == "CustomUsage" ]]; then
       # Help output to stderr might be slightly different stylistically, 
       # but we can check if both exited 11 and printed something.
@@ -163,5 +170,15 @@ flags:
   help: "Foo configuration"
 '
 run_test "CustomUsage" "$CONFIG_7" "--help"
+
+REQUIRED_CONFIG='
+flags:
+- name: "count"
+  type: int
+  required: true
+  default: 3
+'
+run_test "MissingRequired" "$REQUIRED_CONFIG" "--"
+run_test "RequiredZero" "$REQUIRED_CONFIG" "--count=0"
 
 echo "All tests passed."

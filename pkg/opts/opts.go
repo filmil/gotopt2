@@ -70,9 +70,10 @@ func (f *FType) UnmarshalYAML(fn func(interface{}) error) error {
 
 // Flag represents a definition of a single flag
 type Flag struct {
-	Name string `yaml:"name"`
-	Type FType  `yaml:"type"`
-	Help string `yaml:"help"`
+	Name     string `yaml:"name"`
+	Required bool   `yaml:"required"`
+	Type     FType  `yaml:"type"`
+	Help     string `yaml:"help"`
 	// Default value as read from the configuration.  It needs to be parsed
 	// into appropriate type before proceeding.
 	RawDefault string `yaml:"default"`
@@ -93,6 +94,17 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	}
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+
+	// An explicit false, zero or empty string counts as supplied.
+	seen := make(map[string]bool)
+	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
+	for _, f := range c.Flags {
+		if f.Required && !seen[f.Name] {
+			err := fmt.Errorf("missing required flag --%s", f.Name)
+			fmt.Fprintln(fs.Output(), err)
+			return err
+		}
 	}
 
 	fmt.Fprintf(w, "# gotopt2:generated:begin\n")

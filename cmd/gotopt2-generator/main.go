@@ -36,6 +36,7 @@ type TemplateData struct {
 }
 
 type TemplateFlag struct {
+	Required           bool
 	Name               string
 	Type               opts.FType
 	ActualVarName      string
@@ -120,6 +121,7 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 		}
 
 		data.Flags = append(data.Flags, TemplateFlag{
+			Required:           f.Required,
 			Name:               opts.SanitizeFlagName(f.Name),
 			Type:               f.Type,
 			ActualVarName:      actualVarName,
