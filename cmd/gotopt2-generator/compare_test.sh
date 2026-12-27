@@ -128,6 +128,7 @@ flags:
   type: stringlist
 '
 run_test "Basic" "$CONFIG_1" "--foo=bar" "--bool-flag" "pos1" "pos2"
+run_test "StringList" "$CONFIG_1" "--list-flag=one,two"
 
 CONFIG_2='
 ALL_CAPS: true

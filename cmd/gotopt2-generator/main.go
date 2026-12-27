@@ -37,7 +37,8 @@ type TemplateData struct {
 
 type TemplateFlag struct {
 	Name               string
-	Type               opts.FType
+	IsBool             bool
+	IsStringList       bool
 	ActualVarName      string
 	DefaultValue       string
 	DefaultValueQuoted string
@@ -95,7 +96,8 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 	for _, f := range c.Flags {
 		actualVarName := varName(f.Name, c.Prefix, c.AllCaps)
 		def := f.RawDefault
-		if f.Type == opts.FTBool {
+		isBool := f.Type == opts.FTBool
+		if isBool {
 			if def == "" || def == "false" {
 				def = c.FalseValue
 			} else if def == "true" {
@@ -121,7 +123,8 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 
 		data.Flags = append(data.Flags, TemplateFlag{
 			Name:               opts.SanitizeFlagName(f.Name),
-			Type:               f.Type,
+			IsBool:             isBool,
+			IsStringList:       f.Type == opts.FTStringList,
 			ActualVarName:      actualVarName,
 			DefaultValue:       def,
 			DefaultValueQuoted: defQuoted,

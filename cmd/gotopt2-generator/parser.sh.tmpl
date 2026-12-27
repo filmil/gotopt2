@@ -3,7 +3,7 @@
 
 parse_args() {
 {{- range .Flags }}
-  {{- if eq .Type 4 }}
+  {{- if .IsStringList }}
   {{ .ActualVarName }}__list=()
   {{- else }}
   {{ .ActualVarName }}={{ .DefaultValueQuoted }}
@@ -26,12 +26,12 @@ parse_args() {
         exit 11
         ;;
 {{- range .Flags }}
-  {{- if eq .Type 3 }}
+  {{- if .IsBool }}
       --{{ .Name }})
         {{ .ActualVarName }}={{ .TrueValueQuoted }}
         shift
         ;;
-  {{- else if eq .Type 4 }}
+  {{- else if .IsStringList }}
       --{{ .Name }}=*)
         IFS=',' read -ra ADDR <<< "${1#*=}"
         for i in "${ADDR[@]}"; do
