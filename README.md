@@ -109,6 +109,30 @@ fi
 ```
 
 
+## Local variables inside Bash functions
+
+Set `declaration: "local"` when `gotopt2` output will be evaluated inside a Bash function. The generated assignments then use Bash's `local` builtin, keeping the parsed values in that function's scope.
+
+```bash
+parse_name() {
+  local GOTOPT2_OUTPUT
+  GOTOPT2_OUTPUT=$(gotopt2 "$@" <<'EOF'
+declaration: "local"
+flags:
+- name: "name"
+  type: string
+  required: true
+EOF
+  )
+  eval "${GOTOPT2_OUTPUT}"
+  printf 'Name: %s\n' "${gotopt2_name}"
+}
+
+parse_name --name Alice
+# Prints: Name: Alice
+```
+
+`gotopt2_name` is scoped to `parse_name` and is not left in the caller's shell.
 ## `gotopt2-generator`: Reusable bash parsers
 
 If you prefer to avoid the dependency on `gotopt2` at runtime or want to avoid dynamic code evaluation via `eval`, you can use the `gotopt2-generator` tool.
