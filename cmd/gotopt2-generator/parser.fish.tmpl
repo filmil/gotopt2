@@ -3,7 +3,7 @@
 
 function parse_args
 {{- range $i, $flag := .Flags }}
-  {{- if .Required }}
+  {{- if or .Required .Env }}
   set -l __gotopt2_seen_{{ $i }} 0
   {{- end }}
   {{- if eq .Type 4 }}
@@ -31,7 +31,7 @@ function parse_args
   {{- if eq .Type 3 }}
       case --{{ .Name }}
         set -g {{ .ActualVarName }} {{ .TrueValueQuoted }}
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
         set -e argv[1]
@@ -42,14 +42,14 @@ function parse_args
         for v in $vals
           set -a -g {{ .ActualVarName }}__list $v
         end
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
         set -e argv[1]
   {{- else }}
       case '--{{ .Name }}=*'
         set -g {{ .ActualVarName }} (string replace -r "^--{{ .Name }}=" "" -- $argv[1])
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
         set -e argv[1]
@@ -70,6 +70,42 @@ function parse_args
         set -e argv[1]
     end
   end
+{{- range $i, $flag := .Flags }}
+  {{- if .Env }}
+  if test $__gotopt2_seen_{{ $i }} = 0; and set -q {{ .Env }}; and test -n "${{ .Env }}"
+    {{- if eq .Type 3 }}
+    switch "${{ .Env }}"
+      case 1 t T TRUE true True
+        set -g {{ .ActualVarName }} {{ .TrueValueQuoted }}
+        {{- if .Required }}
+        set __gotopt2_seen_{{ $i }} 1
+        {{- end }}
+      case 0 f F FALSE false False
+        set -g {{ .ActualVarName }} {{ .FalseValueQuoted }}
+        {{- if .Required }}
+        set __gotopt2_seen_{{ $i }} 1
+        {{- end }}
+      case '*'
+        echo "invalid value \"${{ .Env }}\" for env {{ .Env }} (flag --{{ .Name }})" >&2
+        return 142
+    end
+    {{- else if eq .Type 4 }}
+    set -l vals (string split "," -- "${{ .Env }}")
+    for v in $vals
+      set -a -g {{ .ActualVarName }}__list $v
+    end
+    {{- if .Required }}
+    set __gotopt2_seen_{{ $i }} 1
+    {{- end }}
+    {{- else }}
+    set -g {{ .ActualVarName }} "${{ .Env }}"
+    {{- if .Required }}
+    set __gotopt2_seen_{{ $i }} 1
+    {{- end }}
+    {{- end }}
+  end
+  {{- end }}
+{{- end }}
 {{- range $i, $flag := .Flags }}
   {{- if .Required }}
   if test $__gotopt2_seen_{{ $i }} = 0

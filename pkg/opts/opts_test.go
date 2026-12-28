@@ -473,3 +473,224 @@ func TestRequiredFlags(t *testing.T) {
 		t.Fatalf("help returned %v", err)
 	}
 }
+
+func TestEnvVarMapping(t *testing.T) {
+	const config = `flags:
+- name: db-password
+  type: string
+  default: "guest"
+  env: TEST_DB_PASSWORD
+  help: "Database password"
+- name: port
+  type: int
+  default: 8080
+  env: TEST_PORT
+- name: debug
+  type: bool
+  default: true
+  env: TEST_DEBUG
+- name: items
+  type: stringlist
+  env: TEST_ITEMS
+- name: api-key
+  type: string
+  required: true
+  env: TEST_API_KEY
+`
+
+	t.Run("fallback to env vars", func(t *testing.T) {
+		t.Setenv("TEST_DB_PASSWORD", "s3cr'et")
+		t.Setenv("TEST_PORT", "9090")
+		t.Setenv("TEST_DEBUG", "false")
+		t.Setenv("TEST_ITEMS", "one,two,three")
+		t.Setenv("TEST_API_KEY", "key-123")
+
+		var out strings.Builder
+		if err := Run(strings.NewReader(config), nil, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := `# gotopt2:generated:begin
+gotopt2_api_key='key-123'
+gotopt2_db_password='s3cr'"'"'et'
+gotopt2_debug=''
+gotopt2_items__list=('one' 'two' 'three')
+gotopt2_port='9090'
+# gotopt2:generated:end
+`
+		if diff := cmp.Diff(want, out.String()); diff != "" {
+			t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("CLI flags override env vars", func(t *testing.T) {
+		t.Setenv("TEST_DB_PASSWORD", "from-env")
+		t.Setenv("TEST_PORT", "9090")
+		t.Setenv("TEST_DEBUG", "false")
+		t.Setenv("TEST_ITEMS", "a,b")
+		t.Setenv("TEST_API_KEY", "env-key")
+
+		args := []string{
+			"--db-password=",
+			"--port=0",
+			"--debug=true",
+			"--items=x,y",
+			"--api-key=cli-key",
+		}
+		var out strings.Builder
+		if err := Run(strings.NewReader(config), args, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := `# gotopt2:generated:begin
+gotopt2_api_key='cli-key'
+gotopt2_db_password=''
+gotopt2_debug='true'
+gotopt2_items__list=('x' 'y')
+gotopt2_port='0'
+# gotopt2:generated:end
+`
+		if diff := cmp.Diff(want, out.String()); diff != "" {
+			t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("unset and empty env vars fall back to defaults", func(t *testing.T) {
+		t.Setenv("TEST_DB_PASSWORD", "")
+		t.Setenv("TEST_PORT", "")
+		t.Setenv("TEST_DEBUG", "")
+		t.Setenv("TEST_ITEMS", "")
+		t.Setenv("TEST_API_KEY", "k")
+
+		var out strings.Builder
+		if err := Run(strings.NewReader(config), nil, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := `# gotopt2:generated:begin
+gotopt2_api_key='k'
+gotopt2_db_password='guest'
+gotopt2_debug='true'
+gotopt2_items__list=()
+gotopt2_port='8080'
+# gotopt2:generated:end
+`
+		if diff := cmp.Diff(want, out.String()); diff != "" {
+			t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("empty env var does not satisfy required flag", func(t *testing.T) {
+		t.Setenv("TEST_API_KEY", "")
+
+		var out strings.Builder
+		err := Run(strings.NewReader(config), nil, &out)
+		if err == nil || !strings.Contains(err.Error(), "api-key") || out.Len() != 0 {
+			t.Fatalf("wanted missing api-key with no output, got err=%v out=%q", err, out.String())
+		}
+	})
+
+	t.Run("bool and int edge values from env", func(t *testing.T) {
+		t.Setenv("TEST_PORT", "0")
+		t.Setenv("TEST_DEBUG", "0")
+		t.Setenv("TEST_API_KEY", "k")
+
+		var out strings.Builder
+		if err := Run(strings.NewReader(config), nil, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		want := `# gotopt2:generated:begin
+gotopt2_api_key='k'
+gotopt2_db_password='guest'
+gotopt2_debug=''
+gotopt2_items__list=()
+gotopt2_port='0'
+# gotopt2:generated:end
+`
+		if diff := cmp.Diff(want, out.String()); diff != "" {
+			t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("invalid env value returns error unless overridden by CLI", func(t *testing.T) {
+		t.Setenv("TEST_PORT", "not-an-int")
+		t.Setenv("TEST_API_KEY", "k")
+
+		var out strings.Builder
+		err := Run(strings.NewReader(config), nil, &out)
+		if err == nil || !strings.Contains(err.Error(), "TEST_PORT") || out.Len() != 0 {
+			t.Fatalf("wanted error mentioning TEST_PORT with no output, got err=%v out=%q", err, out.String())
+		}
+
+		out.Reset()
+		if err := Run(strings.NewReader(config), []string{"--port=1234"}, &out); err != nil {
+			t.Fatalf("CLI override should ignore invalid env var, got: %v", err)
+		}
+		if !strings.Contains(out.String(), "gotopt2_port='1234'") {
+			t.Fatalf("expected port 1234 in output, got %q", out.String())
+		}
+	})
+
+	t.Run("invalid bool env value returns error", func(t *testing.T) {
+		t.Setenv("TEST_DEBUG", "maybe")
+		t.Setenv("TEST_API_KEY", "k")
+
+		var out strings.Builder
+		err := Run(strings.NewReader(config), nil, &out)
+		if err == nil || !strings.Contains(err.Error(), "TEST_DEBUG") || out.Len() != 0 {
+			t.Fatalf("wanted error mentioning TEST_DEBUG with no output, got err=%v out=%q", err, out.String())
+		}
+	})
+
+	t.Run("positional args after separator do not mask env var", func(t *testing.T) {
+		t.Setenv("TEST_DB_PASSWORD", "from-env")
+		t.Setenv("TEST_API_KEY", "k")
+
+		var out strings.Builder
+		if err := Run(strings.NewReader(config), []string{"--", "--db-password=pos"}, &out); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if !strings.Contains(out.String(), "gotopt2_db_password='from-env'") {
+			t.Errorf("expected env value in output, got %q", out.String())
+		}
+		if !strings.Contains(out.String(), "gotopt2_args__=('--db-password=pos')") {
+			t.Errorf("expected positional arg in output, got %q", out.String())
+		}
+	})
+
+	t.Run("help includes env var name and ignores invalid env", func(t *testing.T) {
+		t.Setenv("TEST_PORT", "bad")
+		c, err := ParseConfig(strings.NewReader(config))
+		if err != nil {
+			t.Fatalf("ParseConfig: %v", err)
+		}
+		fs, err := GenerateFlagSet(c)
+		if err != nil {
+			t.Fatalf("GenerateFlagSet: %v", err)
+		}
+		var helpBuf strings.Builder
+		fs.SetOutput(&helpBuf)
+		if err := fs.Parse([]string{"--help"}); err != flag.ErrHelp {
+			t.Fatalf("expected flag.ErrHelp, got %v", err)
+		}
+		if !strings.Contains(helpBuf.String(), "(env: TEST_DB_PASSWORD)") {
+			t.Errorf("help output missing env var hint: %q", helpBuf.String())
+		}
+	})
+}
+
+func TestSanitizeEnvName(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"DB_PASSWORD", "DB_PASSWORD"},
+		{"_MY_VAR_2", "_MY_VAR_2"},
+		{"123FOO", "FOO"},
+		{"123", ""},
+		{"$(evil); rm -rf /", "evilrmrf"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		if got := SanitizeEnvName(tt.in); got != tt.want {
+			t.Errorf("SanitizeEnvName(%q) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}

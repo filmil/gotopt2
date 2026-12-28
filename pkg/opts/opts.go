@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,6 +75,7 @@ type Flag struct {
 	Required bool   `yaml:"required"`
 	Type     FType  `yaml:"type"`
 	Help     string `yaml:"help"`
+	Env      string `yaml:"env"`
 	// Default value as read from the configuration.  It needs to be parsed
 	// into appropriate type before proceeding.
 	RawDefault string `yaml:"default"`
@@ -99,6 +101,23 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	// An explicit false, zero or empty string counts as supplied.
 	seen := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
+
+	for _, f := range c.Flags {
+		if f.Env == "" || seen[f.Name] {
+			continue
+		}
+		val, ok := os.LookupEnv(f.Env)
+		if !ok || val == "" {
+			continue
+		}
+		if err := fs.Set(f.Name, val); err != nil {
+			err = fmt.Errorf("invalid value %q for env %s (flag --%s): %w", val, f.Env, f.Name, err)
+			fmt.Fprintln(fs.Output(), err)
+			return err
+		}
+		seen[f.Name] = true
+	}
+
 	for _, f := range c.Flags {
 		if f.Required && !seen[f.Name] {
 			err := fmt.Errorf("missing required flag --%s", f.Name)
@@ -195,21 +214,29 @@ func GenerateFlagSet(c Config) (*flag.FlagSet, error) {
 		fs.PrintDefaults()
 	}
 	for _, f := range c.Flags {
+		help := f.Help
+		if f.Env != "" {
+			if help != "" {
+				help = fmt.Sprintf("%s (env: %s)", help, f.Env)
+			} else {
+				help = fmt.Sprintf("(env: %s)", f.Env)
+			}
+		}
 		switch f.Type {
 		case FTString:
-			fs.String(f.Name, f.RawDefault, f.Help)
+			fs.String(f.Name, f.RawDefault, help)
 		case FTBool:
 			def, err := parseBool(f.RawDefault)
 			if err != nil {
 				return nil, fmt.Errorf("flag: %q: %v", f.Name, err)
 			}
-			fs.Bool(f.Name, def, f.Help)
+			fs.Bool(f.Name, def, help)
 		case FTInt:
 			def, err := parseInt(f.RawDefault)
 			if err != nil {
 				return nil, err
 			}
-			fs.Int(f.Name, def, f.Help)
+			fs.Int(f.Name, def, help)
 		case FTStringList:
 			v := StringListFlag{}
 			fs.Var(&v, f.Name, f.RawDefault)
@@ -239,6 +266,11 @@ func sanitize(s string, allowDashAndSpace bool) string {
 // SanitizeBashIdentifier ensures a string contains only valid characters for bash variables
 func SanitizeBashIdentifier(s string) string {
 	return sanitize(s, false)
+}
+
+// SanitizeEnvName ensures a string is a valid shell environment variable name.
+func SanitizeEnvName(s string) string {
+	return strings.TrimLeft(SanitizeBashIdentifier(s), "0123456789")
 }
 
 // SanitizeFlagName ensures a string contains only valid characters for flag names (alphanumeric, -, _)

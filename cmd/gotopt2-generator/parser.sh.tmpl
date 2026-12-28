@@ -3,7 +3,7 @@
 
 parse_args() {
 {{- range $i, $flag := .Flags }}
-  {{- if .Required }}
+  {{- if or .Required .Env }}
   local __gotopt2_seen_{{ $i }}=0
   {{- end }}
   {{- if eq .Type 4 }}
@@ -32,7 +32,7 @@ parse_args() {
   {{- if eq .Type 3 }}
       --{{ .Name }})
         {{ .ActualVarName }}={{ .TrueValueQuoted }}
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
         shift
@@ -43,7 +43,7 @@ parse_args() {
         for i in "${ADDR[@]}"; do
           {{ .ActualVarName }}__list+=("$i")
         done
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
         shift
@@ -51,7 +51,7 @@ parse_args() {
   {{- else }}
       --{{ .Name }}=*)
         {{ .ActualVarName }}="${1#*=}"
-        {{- if .Required }}
+        {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
         shift
@@ -76,6 +76,45 @@ parse_args() {
         ;;
     esac
   done
+{{- range $i, $flag := .Flags }}
+  {{- if .Env }}
+  if [[ $__gotopt2_seen_{{ $i }} == 0 && -n "${{ "{" }}{{ .Env }}:-}" ]]; then
+    {{- if eq .Type 3 }}
+    case "${{ "{" }}{{ .Env }}}" in
+      1|t|T|TRUE|true|True)
+        {{ .ActualVarName }}={{ .TrueValueQuoted }}
+        {{- if .Required }}
+        __gotopt2_seen_{{ $i }}=1
+        {{- end }}
+        ;;
+      0|f|F|FALSE|false|False)
+        {{ .ActualVarName }}={{ .FalseValueQuoted }}
+        {{- if .Required }}
+        __gotopt2_seen_{{ $i }}=1
+        {{- end }}
+        ;;
+      *)
+        echo "invalid value \"${{ "{" }}{{ .Env }}}\" for env {{ .Env }} (flag --{{ .Name }})" >&2
+        return 142
+        ;;
+    esac
+    {{- else if eq .Type 4 }}
+    IFS=',' read -ra ADDR <<< "${{ "{" }}{{ .Env }}}"
+    for i in "${ADDR[@]}"; do
+      {{ .ActualVarName }}__list+=("$i")
+    done
+    {{- if .Required }}
+    __gotopt2_seen_{{ $i }}=1
+    {{- end }}
+    {{- else }}
+    {{ .ActualVarName }}="${{ "{" }}{{ .Env }}}"
+    {{- if .Required }}
+    __gotopt2_seen_{{ $i }}=1
+    {{- end }}
+    {{- end }}
+  fi
+  {{- end }}
+{{- end }}
 {{- range $i, $flag := .Flags }}
   {{- if .Required }}
   if [[ $__gotopt2_seen_{{ $i }} == 0 ]]; then

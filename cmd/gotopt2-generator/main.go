@@ -44,6 +44,9 @@ type TemplateFlag struct {
 	DefaultValueQuoted string
 	TrueValue          string
 	TrueValueQuoted    string
+	FalseValue         string
+	FalseValueQuoted   string
+	Env                string
 	Help               string
 	HelpLineQuoted     string
 }
@@ -104,19 +107,32 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 			}
 		}
 
+		envName := opts.SanitizeEnvName(f.Env)
+		help := f.Help
+		if envName != "" {
+			if help != "" {
+				help = fmt.Sprintf("%s (env: %s)", help, envName)
+			} else {
+				help = fmt.Sprintf("(env: %s)", envName)
+			}
+		}
+
 		defQuoted := ""
 		trueValQuoted := ""
+		falseValQuoted := ""
 		helpLineQuoted := ""
 
-		helpLine := fmt.Sprintf("        %s (default: %q)", f.Help, def)
+		helpLine := fmt.Sprintf("        %s (default: %q)", help, def)
 
 		if shell == "fish" {
 			defQuoted = fishQuote(def)
 			trueValQuoted = fishQuote(trueVal)
+			falseValQuoted = fishQuote(c.FalseValue)
 			helpLineQuoted = fishQuote(helpLine)
 		} else {
 			defQuoted = opts.ShellQuote(def)
 			trueValQuoted = opts.ShellQuote(trueVal)
+			falseValQuoted = opts.ShellQuote(c.FalseValue)
 			helpLineQuoted = opts.ShellQuote(helpLine)
 		}
 
@@ -129,6 +145,9 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 			DefaultValueQuoted: defQuoted,
 			TrueValue:          trueVal,
 			TrueValueQuoted:    trueValQuoted,
+			FalseValue:         c.FalseValue,
+			FalseValueQuoted:   falseValQuoted,
+			Env:                envName,
 			Help:               f.Help,
 			HelpLineQuoted:     helpLineQuoted,
 		})

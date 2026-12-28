@@ -247,11 +247,12 @@ information provided in the configuration.
 | prefix | | string: "": If set, this string is prepended to generated variable names. |
 | declaration | | string: "": If set, this string is used as the declaration (e.g. "readonly", or "local")
 | falseValue | | string: "": Value used for the value of "false". |
-| flags | name, type, default, help, required | A sequence of flag configurations |
+| flags | name, type, default, env, help, required | A sequence of flag configurations |
 | name  | | Flag name, e.g. "foo" |
 | type  | | Flag type to parse, one of: "string", "int", "bool", "stringlist" |
 | required | | Set to `true` to require an explicit flag, even when a default is set. Defaults to `false`. |
 | default | | The default value to set for the flag if left unspecified. Optional. |
+| env | | Environment variable name to read the value from when the flag is not passed on the command line (precedence: CLI flag > env var > default). Optional. |
 | help | | The help text to set for the flag value. |
 
 

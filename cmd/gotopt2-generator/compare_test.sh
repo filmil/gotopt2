@@ -181,4 +181,34 @@ flags:
 run_test "MissingRequired" "$REQUIRED_CONFIG" "--"
 run_test "RequiredZero" "$REQUIRED_CONFIG" "--count=0"
 
+
+ENV_CONFIG='
+flags:
+- name: "db-password"
+  type: string
+  default: "guest"
+  env: TEST_COMPARE_DB_PASS
+- name: "port"
+  type: int
+  default: 8080
+  env: TEST_COMPARE_PORT
+- name: "debug"
+  type: bool
+  default: false
+  env: TEST_COMPARE_DEBUG
+- name: "items"
+  type: stringlist
+  env: TEST_COMPARE_ITEMS
+- name: "api-key"
+  type: string
+  required: true
+  env: TEST_COMPARE_API_KEY
+'
+TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="true" TEST_COMPARE_ITEMS="a,b" TEST_COMPARE_API_KEY="k1" \
+  run_test "EnvFallback" "$ENV_CONFIG"
+TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="false" TEST_COMPARE_ITEMS="a,b" TEST_COMPARE_API_KEY="k1" \
+  run_test "EnvOverrideByCLI" "$ENV_CONFIG" "--db-password=cli" "--port=3000" "--debug" "--items=x,y"
+TEST_COMPARE_DB_PASS="" TEST_COMPARE_PORT="" TEST_COMPARE_DEBUG="" TEST_COMPARE_ITEMS="" TEST_COMPARE_API_KEY="k1" \
+  run_test "EnvEmptyFallback" "$ENV_CONFIG"
+
 echo "All tests passed."
