@@ -9,6 +9,49 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+func TestFlagAliases(t *testing.T) {
+	t.Setenv("GOTOPT2_TEST_ALIAS", "ignored")
+	for _, tt := range []struct {
+		name     string
+		typeName string
+		value    string
+	}{
+		{"string", "string", "hello"},
+		{"int", "int", "0"},
+		{"bool", "bool", "false"},
+		{"list", "stringlist", "one,two"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := fmt.Sprintf("flags:\n- name: original\n  aliases: [short, other]\n  type: %s\n  required: true\n  env: GOTOPT2_TEST_ALIAS\n", tt.typeName)
+			var canonical strings.Builder
+			if err := Run(strings.NewReader(config), []string{"--original=" + tt.value}, &canonical); err != nil {
+				t.Fatal(err)
+			}
+			for _, alias := range []string{"short", "other"} {
+				var output strings.Builder
+				if err := Run(strings.NewReader(config), []string{"--" + alias + "=" + tt.value}, &output); err != nil {
+					t.Fatal(err)
+				}
+				if diff := cmp.Diff(canonical.String(), output.String()); diff != "" {
+					t.Errorf("alias output mismatch (-want +got):\n%s", diff)
+				}
+			}
+		})
+	}
+}
+
+func TestFlagAliasesDefaults(t *testing.T) {
+	config := "flags:\n- name: original\n  aliases: [short]\n  type: string\n  default: unchanged\n"
+	var output strings.Builder
+	if err := Run(strings.NewReader(config), nil, &output); err != nil {
+		t.Fatal(err)
+	}
+	want := "# gotopt2:generated:begin\ngotopt2_original='unchanged'\n# gotopt2:generated:end\n"
+	if diff := cmp.Diff(want, output.String()); diff != "" {
+		t.Errorf("default output mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestGotopt2(t *testing.T) {
 	tests := []struct {
 		name      string

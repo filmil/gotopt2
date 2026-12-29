@@ -71,11 +71,12 @@ func (f *FType) UnmarshalYAML(fn func(interface{}) error) error {
 
 // Flag represents a definition of a single flag
 type Flag struct {
-	Name     string `yaml:"name"`
-	Required bool   `yaml:"required"`
-	Type     FType  `yaml:"type"`
-	Help     string `yaml:"help"`
-	Env      string `yaml:"env"`
+	Name     string   `yaml:"name"`
+	Aliases  []string `yaml:"aliases"`
+	Required bool     `yaml:"required"`
+	Type     FType    `yaml:"type"`
+	Help     string   `yaml:"help"`
+	Env      string   `yaml:"env"`
 	// Default value as read from the configuration.  It needs to be parsed
 	// into appropriate type before proceeding.
 	RawDefault string `yaml:"default"`
@@ -101,6 +102,13 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	// An explicit false, zero or empty string counts as supplied.
 	seen := make(map[string]bool)
 	fs.Visit(func(f *flag.Flag) { seen[f.Name] = true })
+	for _, f := range c.Flags {
+		for _, alias := range f.Aliases {
+			if seen[alias] {
+				seen[f.Name] = true
+			}
+		}
+	}
 
 	for _, f := range c.Flags {
 		if f.Env == "" || seen[f.Name] {
@@ -127,7 +135,13 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	}
 
 	fmt.Fprintf(w, "# gotopt2:generated:begin\n")
-	wrFlags(fs, c.FalseValue, c.TrueValue, c.AllCaps, c.Prefix, c.Declaration, w)
+	outputFlags := flag.NewFlagSet("", flag.ContinueOnError)
+	for _, f := range c.Flags {
+		if value := fs.Lookup(f.Name); value != nil {
+			outputFlags.Var(value.Value, f.Name, value.Usage)
+		}
+	}
+	wrFlags(outputFlags, c.FalseValue, c.TrueValue, c.AllCaps, c.Prefix, c.Declaration, w)
 	wrArgs(args, fs, c.Prefix, c.Declaration, c.AllCaps, w)
 	fmt.Fprintf(w, "# gotopt2:generated:end\n")
 	return nil
@@ -243,6 +257,11 @@ func GenerateFlagSet(c Config) (*flag.FlagSet, error) {
 		default:
 			log.Printf("unknown value: %+v", f)
 			// Skip unknown values?
+		}
+		if value := fs.Lookup(f.Name); value != nil {
+			for _, alias := range f.Aliases {
+				fs.Var(value.Value, alias, help)
+			}
 		}
 	}
 	return fs, nil
