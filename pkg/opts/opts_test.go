@@ -9,6 +9,57 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+func TestHelpHeaderFooter(t *testing.T) {
+	c, err := ParseConfig(strings.NewReader(`
+header: "Example header"
+usage: "Custom usage"
+footer: "Example footer"
+flags:
+- name: verbose
+  type: bool
+  help: "Enable verbose output"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := GenerateFlagSet(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	fs.SetOutput(&output)
+	if err := fs.Parse([]string{"--help"}); err != flag.ErrHelp {
+		t.Fatalf("Parse(--help) = %v, want %v", err, flag.ErrHelp)
+	}
+	want := "Example header\nCustom usage\n  -verbose\n    \tEnable verbose output\nExample footer\n"
+	if diff := cmp.Diff(want, output.String()); diff != "" {
+		t.Errorf("help output mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestHelpWithoutHeaderFooter(t *testing.T) {
+	for _, usage := range []string{"", "Custom usage"} {
+		t.Run(usage, func(t *testing.T) {
+			fs, err := GenerateFlagSet(Config{Usage: usage})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var output strings.Builder
+			fs.SetOutput(&output)
+			if err := fs.Parse([]string{"--help"}); err != flag.ErrHelp {
+				t.Fatalf("Parse(--help) = %v, want %v", err, flag.ErrHelp)
+			}
+			want := usage + "\n"
+			if usage == "" {
+				want = "Usage:\n"
+			}
+			if diff := cmp.Diff(want, output.String()); diff != "" {
+				t.Errorf("help output mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func TestGotopt2(t *testing.T) {
 	tests := []struct {
 		name      string

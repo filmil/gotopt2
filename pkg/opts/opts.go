@@ -18,6 +18,10 @@ import (
 type Config struct {
 	// Usage is the general usage description.
 	Usage string `yaml:"usage"`
+	// Header is printed before the usage description in help output.
+	Header string `yaml:"header"`
+	// Footer is printed after the flag descriptions in help output.
+	Footer string `yaml:"footer"`
 	// Flags describes each flag to be parsed and its configuration.
 	Flags []Flag `yaml:"flags"`
 	// FalseValue is the value to generate for a false-valued Boolean variable.
@@ -206,12 +210,18 @@ func ParseConfig(r io.Reader) (Config, error) {
 func GenerateFlagSet(c Config) (*flag.FlagSet, error) {
 	fs := flag.NewFlagSet("", flag.ContinueOnError)
 	fs.Usage = func() {
+		if c.Header != "" {
+			fmt.Fprintln(fs.Output(), c.Header)
+		}
 		if c.Usage != "" {
 			fmt.Fprintln(fs.Output(), c.Usage)
 		} else {
 			fmt.Fprintln(fs.Output(), "Usage:")
 		}
 		fs.PrintDefaults()
+		if c.Footer != "" {
+			fmt.Fprintln(fs.Output(), c.Footer)
+		}
 	}
 	for _, f := range c.Flags {
 		help := f.Help
