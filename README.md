@@ -139,6 +139,8 @@ If you prefer to avoid the dependency on `gotopt2` at runtime or want to avoid d
 
 `gotopt2-generator` reads the identical YAML configuration as `gotopt2`, but instead of evaluating flags directly, it outputs a self-contained Bash function (`parse_args`) that you can embed directly into your scripts or source locally. The generated bash script implements exactly the same parsing logic and variable assignment behavior as `gotopt2`, including `--help` output and default value propagation.
 
+Add `short` to a flag to give it a one-letter alias. For example, a flag named `foo` with `short: f` accepts both `--foo=bar` and `-f bar` in `gotopt2`, and in parsers generated for Bash and Fish. The generated help lists both names.
+
 ### Generator Example
 
 ```console
@@ -247,8 +249,9 @@ information provided in the configuration.
 | prefix | | string: "": If set, this string is prepended to generated variable names. |
 | declaration | | string: "": If set, this string is used as the declaration (e.g. "readonly", or "local")
 | falseValue | | string: "": Value used for the value of "false". |
-| flags | name, type, default, env, help, required | A sequence of flag configurations |
-| name  | | Flag name, e.g. "foo" |
+| flags | name, short, type, default, env, help, required | A sequence of flag configurations |
+| name  | | Long flag name, e.g. "foo" |
+| short | | Optional one-letter alias, e.g. "f" for the flag "foo" |
 | type  | | Flag type to parse, one of: "string", "int", "bool", "stringlist" |
 | required | | Set to `true` to require an explicit flag, even when a default is set. Defaults to `false`. |
 | default | | The default value to set for the flag if left unspecified. Optional. |

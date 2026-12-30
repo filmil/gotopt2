@@ -23,21 +23,36 @@ function parse_args
         echo "Usage:" >&2
 {{- end }}
 {{- range $i, $flag := .Flags }}
-        echo "  --{{ .Name }}" >&2
+        echo "  {{- if .Short }}-{{ .Short }}, {{ end }}--{{ .Name }}" >&2
         echo {{ .HelpLineQuoted }} >&2
 {{- end }}
         return 11
 {{- range $i, $flag := .Flags }}
   {{- if eq .Type 3 }}
-      case --{{ .Name }}
+      case --{{ .Name }}{{ if .Short }} -{{ .Short }}{{ end }}
         set -g {{ .ActualVarName }} {{ .TrueValueQuoted }}
         {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
         set -e argv[1]
+      case '--{{ .Name }}=*'{{ if .Short }} '-{{ .Short }}=*'{{ end }}
+        set -l val (string replace -r '^[^=]+=' '' -- $argv[1])
+        switch $val
+          case 1 t T TRUE true True
+            set -g {{ .ActualVarName }} {{ .TrueValueQuoted }}
+          case 0 f F FALSE false False ''
+            set -g {{ .ActualVarName }} {{ .FalseValueQuoted }}
+          case '*'
+            echo "invalid value for --{{ .Name }}: $val" >&2
+            return 1
+        end
+        {{- if or .Required .Env }}
+        set __gotopt2_seen_{{ $i }} 1
+        {{- end }}
+        set -e argv[1]
   {{- else if eq .Type 4 }}
-      case '--{{ .Name }}=*'
-        set -l val (string replace -r "^--{{ .Name }}=" "" -- $argv[1])
+      case '--{{ .Name }}=*'{{ if .Short }} '-{{ .Short }}=*'{{ end }}
+        set -l val (string replace -r '^[^=]+=' '' -- $argv[1])
         set -l vals (string split "," -- $val)
         for v in $vals
           set -a -g {{ .ActualVarName }}__list $v
@@ -46,12 +61,37 @@ function parse_args
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
         set -e argv[1]
-  {{- else }}
-      case '--{{ .Name }}=*'
-        set -g {{ .ActualVarName }} (string replace -r "^--{{ .Name }}=" "" -- $argv[1])
+      case --{{ .Name }}{{ if .Short }} -{{ .Short }}{{ end }}
+        if test (count $argv) -lt 2
+          echo "missing value for --{{ .Name }}" >&2
+          return 1
+        end
+        set -l vals (string split "," -- $argv[2])
+        for v in $vals
+          set -a -g {{ .ActualVarName }}__list $v
+        end
         {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
         {{- end }}
+        set -e argv[1]
+        set -e argv[1]
+  {{- else }}
+      case '--{{ .Name }}=*'{{ if .Short }} '-{{ .Short }}=*'{{ end }}
+        set -g {{ .ActualVarName }} (string replace -r '^[^=]+=' '' -- $argv[1])
+        {{- if or .Required .Env }}
+        set __gotopt2_seen_{{ $i }} 1
+        {{- end }}
+        set -e argv[1]
+      case --{{ .Name }}{{ if .Short }} -{{ .Short }}{{ end }}
+        if test (count $argv) -lt 2
+          echo "missing value for --{{ .Name }}" >&2
+          return 1
+        end
+        set -g {{ .ActualVarName }} $argv[2]
+        {{- if or .Required .Env }}
+        set __gotopt2_seen_{{ $i }} 1
+        {{- end }}
+        set -e argv[1]
         set -e argv[1]
   {{- end }}
 {{- end }}

@@ -38,6 +38,7 @@ type TemplateData struct {
 type TemplateFlag struct {
 	Required           bool
 	Name               string
+	Short              string
 	Type               opts.FType
 	ActualVarName      string
 	DefaultValue       string
@@ -68,6 +69,9 @@ func run(r io.Reader, shell string, w io.Writer) error {
 }
 
 func generateShell(c opts.Config, w io.Writer, shell string) error {
+	if err := opts.ValidateShortFlags(c); err != nil {
+		return err
+	}
 	tmplName := "parser.sh.tmpl"
 	if shell == "fish" {
 		tmplName = "parser.fish.tmpl"
@@ -139,6 +143,7 @@ func generateShell(c opts.Config, w io.Writer, shell string) error {
 		data.Flags = append(data.Flags, TemplateFlag{
 			Required:           f.Required,
 			Name:               opts.SanitizeFlagName(f.Name),
+			Short:              f.Short,
 			Type:               f.Type,
 			ActualVarName:      actualVarName,
 			DefaultValue:       def,

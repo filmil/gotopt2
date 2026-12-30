@@ -23,22 +23,40 @@ parse_args() {
         echo "Usage:" >&2
 {{- end }}
 {{- range $i, $flag := .Flags }}
-        echo "  --{{ .Name }}" >&2
+        echo "  {{- if .Short }}-{{ .Short }}, {{ end }}--{{ .Name }}" >&2
         echo {{ .HelpLineQuoted }} >&2
 {{- end }}
         exit 11
         ;;
 {{- range $i, $flag := .Flags }}
   {{- if eq .Type 3 }}
-      --{{ .Name }})
+      --{{ .Name }}{{ if .Short }}|-{{ .Short }}{{ end }})
         {{ .ActualVarName }}={{ .TrueValueQuoted }}
         {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
         shift
         ;;
+      --{{ .Name }}=*{{ if .Short }}|-{{ .Short }}=*{{ end }})
+        case "${1#*=}" in
+          1|t|T|TRUE|true|True)
+            {{ .ActualVarName }}={{ .TrueValueQuoted }}
+            ;;
+          0|f|F|FALSE|false|False|'')
+            {{ .ActualVarName }}={{ .FalseValueQuoted }}
+            ;;
+          *)
+            echo "invalid value for --{{ .Name }}: ${1#*=}" >&2
+            return 1
+            ;;
+        esac
+        {{- if or .Required .Env }}
+        __gotopt2_seen_{{ $i }}=1
+        {{- end }}
+        shift
+        ;;
   {{- else if eq .Type 4 }}
-      --{{ .Name }}=*)
+      --{{ .Name }}=*{{ if .Short }}|-{{ .Short }}=*{{ end }})
         IFS=',' read -ra ADDR <<< "${1#*=}"
         for i in "${ADDR[@]}"; do
           {{ .ActualVarName }}__list+=("$i")
@@ -48,13 +66,38 @@ parse_args() {
         {{- end }}
         shift
         ;;
+      --{{ .Name }}{{ if .Short }}|-{{ .Short }}{{ end }})
+        if [[ $# -lt 2 ]]; then
+          echo "missing value for --{{ .Name }}" >&2
+          return 1
+        fi
+        IFS=',' read -ra ADDR <<< "$2"
+        for i in "${ADDR[@]}"; do
+          {{ .ActualVarName }}__list+=("$i")
+        done
+        {{- if or .Required .Env }}
+        __gotopt2_seen_{{ $i }}=1
+        {{- end }}
+        shift 2
+        ;;
   {{- else }}
-      --{{ .Name }}=*)
+      --{{ .Name }}=*{{ if .Short }}|-{{ .Short }}=*{{ end }})
         {{ .ActualVarName }}="${1#*=}"
         {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
         shift
+        ;;
+      --{{ .Name }}{{ if .Short }}|-{{ .Short }}{{ end }})
+        if [[ $# -lt 2 ]]; then
+          echo "missing value for --{{ .Name }}" >&2
+          return 1
+        fi
+        {{ .ActualVarName }}="$2"
+        {{- if or .Required .Env }}
+        __gotopt2_seen_{{ $i }}=1
+        {{- end }}
+        shift 2
         ;;
   {{- end }}
 {{- end }}
