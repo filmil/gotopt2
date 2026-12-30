@@ -38,9 +38,12 @@ function parse_args
   {{- else if eq .Type 4 }}
       case '--{{ .Name }}=*'
         set -l val (string replace -r "^--{{ .Name }}=" "" -- $argv[1])
-        set -l vals (string split "," -- $val)
-        for v in $vals
-          set -a -g {{ .ActualVarName }}__list $v
+        set -g {{ .ActualVarName }}__list
+        if test -n "$val"
+          set -l vals (string split "," -- $val)
+          for v in $vals
+            set -a -g {{ .ActualVarName }}__list $v
+          end
         end
         {{- if or .Required .Env }}
         set __gotopt2_seen_{{ $i }} 1
@@ -90,6 +93,7 @@ function parse_args
         return 142
     end
     {{- else if eq .Type 4 }}
+    set -g {{ .ActualVarName }}__list
     set -l vals (string split "," -- "${{ .Env }}")
     for v in $vals
       set -a -g {{ .ActualVarName }}__list $v

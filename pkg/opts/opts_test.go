@@ -694,3 +694,42 @@ func TestSanitizeEnvName(t *testing.T) {
 		}
 	}
 }
+
+func TestStringListParsing(t *testing.T) {
+	config := `
+flags:
+- name: items
+  type: stringlist
+  env: TEST_STRINGLIST_ITEMS
+`
+	tests := []struct {
+		name string
+		args []string
+		env  string
+		want string
+	}{
+		{name: "basic", args: []string{"--items=a,b,c"}, want: "('a' 'b' 'c')"},
+		{name: "empty", args: []string{"--items="}, want: "()"},
+		{name: "trailing comma", args: []string{"--items=a,b,"}, want: "('a' 'b' '')"},
+		{name: "comma only", args: []string{"--items=,"}, want: "('' '')"},
+		{name: "empty items", args: []string{"--items=,a,,b,"}, want: "('' 'a' '' 'b' '')"},
+		{name: "whitespace", args: []string{"--items= a , hello world,\tfoo "}, want: "(' a ' ' hello world' '\tfoo ')"},
+		{name: "newlines", args: []string{"--items=a\nb,c\n"}, want: "('a\nb' 'c\n')"},
+		{name: "repeated flag", args: []string{"--items=a,b", "--items=c,d"}, want: "('c' 'd')"},
+		{name: "repeated empty flag", args: []string{"--items=a,b", "--items="}, env: "env", want: "()"},
+		{name: "environment", env: ", a ,\tb,\n c,", want: "('' ' a ' '\tb' '\n c' '')"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TEST_STRINGLIST_ITEMS", tt.env)
+			var out strings.Builder
+			if err := Run(strings.NewReader(config), tt.args, &out); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			want := "# gotopt2:generated:begin\ngotopt2_items__list=" + tt.want + "\n# gotopt2:generated:end\n"
+			if diff := cmp.Diff(want, out.String()); diff != "" {
+				t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

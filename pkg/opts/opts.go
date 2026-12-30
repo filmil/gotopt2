@@ -175,6 +175,7 @@ func (s *StringListFlag) Get() interface{} {
 // Set implements flag.Getter
 func (s *StringListFlag) Set(v string) error {
 	if v == "" {
+		s.args = nil
 		return nil
 	}
 	s.args = strings.Split(v, ",")

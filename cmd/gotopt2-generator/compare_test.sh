@@ -211,4 +211,68 @@ TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="false
 TEST_COMPARE_DB_PASS="" TEST_COMPARE_PORT="" TEST_COMPARE_DEBUG="" TEST_COMPARE_ITEMS="" TEST_COMPARE_API_KEY="k1" \
   run_test "EnvEmptyFallback" "$ENV_CONFIG"
 
+LIST_CONFIG='
+flags:
+- name: "items"
+  type: stringlist
+  env: TEST_COMPARE_LIST
+- name: "other"
+  type: stringlist
+'
+unset TEST_COMPARE_LIST
+
+# Check exact values in addition to consistency between the parsers.
+run_stringlist_test() {
+  local name="$1"
+  local check_fish="$2"
+  local expected="$3"
+  shift 3
+
+  run_test "$name" "$LIST_CONFIG" "$@"
+
+  local want="$TEMP_DIR/want_$name"
+  local actual_gotopt2="$TEMP_DIR/actual_gotopt2_$name"
+  local actual_generator="$TEMP_DIR/actual_generator_$name"
+  printf '%s\n' "gotopt2_items__list=$expected" > "$TEMP_DIR/expected_$name"
+  bash -c 'source "$1"; for item in "${gotopt2_items__list[@]}"; do printf "<%s>\0" "$item"; done' _ "$TEMP_DIR/expected_$name" > "$want"
+  bash -c 'source "$1"; for item in "${gotopt2_items__list[@]}"; do printf "<%s>\0" "$item"; done' _ "$TEMP_DIR/out_gotopt2_$name" > "$actual_gotopt2"
+  bash -c 'generator="$1"; shift; source "$generator"; parse_args "$@"; for item in "${gotopt2_items__list[@]}"; do printf "<%s>\0" "$item"; done' _ "$TEMP_DIR/parser_$name.sh" "$@" > "$actual_generator"
+  if ! diff -u "$want" "$actual_gotopt2" || ! diff -u "$want" "$actual_generator"; then
+    echo "Unexpected stringlist output for test: $name"
+    exit 1
+  fi
+
+  if [[ "$check_fish" == fish ]] && command -v fish >/dev/null 2>&1; then
+    local actual_fish="$TEMP_DIR/actual_fish_$name"
+    fish -c 'source $argv[1]; set -e argv[1]; parse_args $argv
+for item in $gotopt2_items__list
+  printf "<%s>" "$item"
+  printf "\x00"
+end' -- "$TEMP_DIR/parser_$name.fish" "$@" > "$actual_fish"
+    if ! diff -u "$want" "$actual_fish"; then
+      echo "Unexpected fish stringlist output for test: $name"
+      exit 1
+    fi
+  fi
+}
+
+run_stringlist_test "StringListBasic" fish "('a' 'b' 'c')" "--items=a,b,c"
+run_stringlist_test "StringListEmpty" fish "()" "--items="
+run_stringlist_test "StringListTrailingComma" fish "('a' 'b' '')" "--items=a,b,"
+run_stringlist_test "StringListCommaOnly" fish "('' '')" "--items=,"
+run_stringlist_test "StringListEmptyItems" fish "('' 'a' '' 'b' '')" "--items=,a,,b,"
+run_stringlist_test "StringListWhitespace" fish $'(\' a \' \' hello world\' \'\tfoo \' \'  \')' $'--items= a , hello world,\tfoo ,  '
+run_stringlist_test "StringListOverride" fish "('c' 'd')" "--items=a,b" "--other=separate" "--items=c,d"
+run_stringlist_test "StringListClear" fish "()" "--items=a,b" "--items="
+run_stringlist_test "StringListAfterClear" fish "('c')" "--items=a,b" "--items=" "--items=c"
+run_stringlist_test "StringListDash" fish "('-n')" "--items=-n"
+# Fish command substitutions still split values containing newlines.
+run_stringlist_test "StringListNewline" bash $'(\'a\nb\' \'c\n\')' $'--items=a\nb,c\n'
+TEST_COMPARE_LIST=$', a , hello world,\tb,' \
+  run_stringlist_test "StringListEnv" fish $'(\'\' \' a \' \' hello world\' \'\tb\' \'\')'
+TEST_COMPARE_LIST=$'a\nb,c,' \
+  run_stringlist_test "StringListEnvNewline" bash $'(\'a\nb\' \'c\' \'\')'
+TEST_COMPARE_LIST="env,value" \
+  run_stringlist_test "StringListClearWithEnv" fish "()" "--items=a,b" "--items="
+
 echo "All tests passed."

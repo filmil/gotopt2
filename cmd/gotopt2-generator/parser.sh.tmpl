@@ -39,10 +39,19 @@ parse_args() {
         ;;
   {{- else if eq .Type 4 }}
       --{{ .Name }}=*)
-        IFS=',' read -ra ADDR <<< "${1#*=}"
-        for i in "${ADDR[@]}"; do
-          {{ .ActualVarName }}__list+=("$i")
-        done
+        local __gotopt2_val="${1#*=}"
+        {{ .ActualVarName }}__list=()
+        if [[ -n "$__gotopt2_val" ]]; then
+          while true; do
+            if [[ "$__gotopt2_val" == *,* ]]; then
+              {{ .ActualVarName }}__list+=("${__gotopt2_val%%,*}")
+              __gotopt2_val="${__gotopt2_val#*,}"
+            else
+              {{ .ActualVarName }}__list+=("$__gotopt2_val")
+              break
+            fi
+          done
+        fi
         {{- if or .Required .Env }}
         __gotopt2_seen_{{ $i }}=1
         {{- end }}
@@ -99,10 +108,19 @@ parse_args() {
         ;;
     esac
     {{- else if eq .Type 4 }}
-    IFS=',' read -ra ADDR <<< "${{ "{" }}{{ .Env }}}"
-    for i in "${ADDR[@]}"; do
-      {{ .ActualVarName }}__list+=("$i")
-    done
+    local __gotopt2_val="${{ "{" }}{{ .Env }}}"
+    {{ .ActualVarName }}__list=()
+    if [[ -n "$__gotopt2_val" ]]; then
+      while true; do
+        if [[ "$__gotopt2_val" == *,* ]]; then
+          {{ .ActualVarName }}__list+=("${__gotopt2_val%%,*}")
+          __gotopt2_val="${__gotopt2_val#*,}"
+        else
+          {{ .ActualVarName }}__list+=("$__gotopt2_val")
+          break
+        fi
+      done
+    fi
     {{- if .Required }}
     __gotopt2_seen_{{ $i }}=1
     {{- end }}
