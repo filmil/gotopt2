@@ -68,6 +68,10 @@ run_test() {
              echo "generator didn't print usage!"
              exit 1
           fi
+          if ! grep -q -- "-f, --foo" "$err_generator"; then
+             echo "generator help didn't list the short alias!"
+             exit 1
+          fi
       fi
   else
       local env_gotopt2="$TEMP_DIR/env_gotopt2_$name"
@@ -136,6 +140,17 @@ flags:
 '
 run_test "Basic" "$CONFIG_1" "--foo=bar" "--bool-flag" "pos1" "pos2"
 
+SHORT_CONFIG='
+flags:
+- name: "foo"
+  short: f
+  type: string
+- name: "quiet"
+  short: q
+  type: bool
+'
+run_test "ShortAliases" "$SHORT_CONFIG" "-q" "-f" "bar"
+
 CONFIG_2='
 ALL_CAPS: true
 prefix: "my_prefix_"
@@ -149,6 +164,7 @@ run_test "PrefixAndCaps" "$CONFIG_2" "--foo-bar=baz" "arg1"
 CONFIG_3='
 flags:
 - name: "foo"
+  short: f
   type: string
   help: "Foo configuration"
 '

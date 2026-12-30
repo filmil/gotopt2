@@ -38,6 +38,24 @@ gotopt2_args__=('arg')
 `,
 		},
 		{
+			name: "Short aliases",
+			args: []string{"-q", "-f", "bar"},
+			input: `
+flags:
+- name: "foo"
+  short: f
+  type: string
+- name: "quiet"
+  short: q
+  type: bool
+`,
+			expected: `# gotopt2:generated:begin
+gotopt2_foo='bar'
+gotopt2_quiet='true'
+# gotopt2:generated:end
+`,
+		},
+		{
 			name: "Help",
 			args: []string{"--help"},
 			input: `
@@ -692,5 +710,33 @@ func TestSanitizeEnvName(t *testing.T) {
 		if got := SanitizeEnvName(tt.in); got != tt.want {
 			t.Errorf("SanitizeEnvName(%q) = %q, want %q", tt.in, got, tt.want)
 		}
+	}
+}
+
+func TestValidateShortFlags(t *testing.T) {
+	tests := []struct {
+		name    string
+		flags   []Flag
+		wantErr string
+	}{
+		{name: "one letter", flags: []Flag{{Name: "foo", Short: "f"}}},
+		{name: "multi letter", flags: []Flag{{Name: "foo", Short: "fo"}}, wantErr: "one ASCII letter"},
+		{name: "non letter", flags: []Flag{{Name: "foo", Short: "1"}}, wantErr: "one ASCII letter"},
+		{name: "duplicate", flags: []Flag{{Name: "foo", Short: "f"}, {Name: "force", Short: "f"}}, wantErr: "used by both"},
+		{name: "long-name collision", flags: []Flag{{Name: "foo", Short: "f"}, {Name: "f"}}, wantErr: "conflicts with the long flag"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := ValidateShortFlags(Config{Flags: tt.flags})
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("ValidateShortFlags() error = %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("ValidateShortFlags() error = %v, want substring %q", err, tt.wantErr)
+			}
+		})
 	}
 }

@@ -71,7 +71,9 @@ func (f *FType) UnmarshalYAML(fn func(interface{}) error) error {
 
 // Flag represents a definition of a single flag
 type Flag struct {
-	Name     string `yaml:"name"`
+	Name string `yaml:"name"`
+	// Short is an optional one-letter alias for Name, such as "f" for "foo".
+	Short    string `yaml:"short"`
 	Required bool   `yaml:"required"`
 	Type     FType  `yaml:"type"`
 	Help     string `yaml:"help"`
@@ -88,13 +90,16 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if err := ValidateShortFlags(c); err != nil {
+		return err
+	}
 
 	// Configure the flag set.
 	fs, err := GenerateFlagSet(c)
 	if err != nil {
 		return err
 	}
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(expandShortArgs(c, args)); err != nil {
 		return err
 	}
 
@@ -131,6 +136,67 @@ func Run(r io.Reader, args []string, w io.Writer) error {
 	wrArgs(args, fs, c.Prefix, c.Declaration, c.AllCaps, w)
 	fmt.Fprintf(w, "# gotopt2:generated:end\n")
 	return nil
+}
+
+// ValidateShortFlags checks that configured aliases follow the one-letter
+// convention and are unique within the config.
+func ValidateShortFlags(c Config) error {
+	seen := make(map[string]string)
+	longNames := make(map[string]string)
+	for _, f := range c.Flags {
+		if len(f.Name) == 1 {
+			longNames[f.Name] = f.Name
+		}
+	}
+	for _, f := range c.Flags {
+		if f.Short == "" {
+			continue
+		}
+		if len(f.Short) != 1 || !((f.Short[0] >= 'a' && f.Short[0] <= 'z') || (f.Short[0] >= 'A' && f.Short[0] <= 'Z')) {
+			return fmt.Errorf("short alias for --%s must be one ASCII letter", f.Name)
+		}
+		if previous, ok := seen[f.Short]; ok {
+			return fmt.Errorf("short alias -%s is used by both --%s and --%s", f.Short, previous, f.Name)
+		}
+		if longName, ok := longNames[f.Short]; ok && longName != f.Name {
+			return fmt.Errorf("short alias -%s for --%s conflicts with the long flag --%s", f.Short, f.Name, longName)
+		}
+		seen[f.Short] = f.Name
+	}
+	return nil
+}
+
+// expandShortArgs rewrites configured one-letter aliases to their long form.
+// This lets the standard flag package retain responsibility for value parsing.
+func expandShortArgs(c Config, args []string) []string {
+	aliases := make(map[string]string)
+	for _, f := range c.Flags {
+		if f.Short != "" {
+			aliases[f.Short] = f.Name
+		}
+	}
+	if len(aliases) == 0 {
+		return args
+	}
+	out := append([]string(nil), args...)
+	for i, arg := range out {
+		if arg == "--" {
+			break
+		}
+		if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+			continue
+		}
+		name, value, hasValue := strings.Cut(arg[1:], "=")
+		longName, ok := aliases[name]
+		if !ok {
+			continue
+		}
+		out[i] = "--" + longName
+		if hasValue {
+			out[i] += "=" + value
+		}
+	}
+	return out
 }
 
 // parseBool parses a boolean out of a string.  "" and "false" are false,
@@ -215,6 +281,13 @@ func GenerateFlagSet(c Config) (*flag.FlagSet, error) {
 	}
 	for _, f := range c.Flags {
 		help := f.Help
+		if f.Short != "" {
+			if help != "" {
+				help = fmt.Sprintf("-%s, --%s: %s", f.Short, f.Name, help)
+			} else {
+				help = fmt.Sprintf("-%s, --%s", f.Short, f.Name)
+			}
+		}
 		if f.Env != "" {
 			if help != "" {
 				help = fmt.Sprintf("%s (env: %s)", help, f.Env)
