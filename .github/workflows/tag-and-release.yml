@@ -31,6 +31,9 @@ on:
         type: boolean
         default: false
 
+permissions:
+  contents: read
+
 jobs:
   tag:
     runs-on: ubuntu-latest
@@ -43,15 +46,16 @@ jobs:
       tag_name: ${{ steps.tag_version.outputs.new_tag }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # The tag action analyses the commits since the previous tag. With
           # the default shallow checkout it finds none, reports "Analysis of 0
           # commits complete: no release", and emits an empty new_tag.
           fetch-depth: 0
+          persist-credentials: false
       - name: Bump version and push tag
         id: tag_version
-        uses: mathieudutour/github-tag-action@v6.2
+        uses: mathieudutour/github-tag-action@a22cf08638b34d5badda920f9daf6e72c477b07b # v6.2
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           release_branches: main
@@ -83,7 +87,7 @@ jobs:
       contents: write      # upload release files
       id-token: write      # attest provenance
       attestations: write  # attest provenance
-    uses: bazel-contrib/.github/.github/workflows/release_ruleset.yaml@v7.7.0
+    uses: bazel-contrib/.github/.github/workflows/release_ruleset.yaml@1d798ff015ed0696433e01e2c3ccbb2abefadad7 # v7.7.0
     with:
       tag_name: ${{ needs.tag.outputs.tag_name }}
       release_files: |
@@ -102,23 +106,28 @@ jobs:
         arch: ["amd64", "arm64"]
     steps:
       - name: Setup bazel
-        uses: bazel-contrib/setup-bazel@0.19.0
+        uses: bazel-contrib/setup-bazel@c5acdfb288317d0b5c0bbd7a396a3dc868bb0f86 # 0.19.0
         with:
           bazelisk-cache: true
           disk-cache: ${{ github.workflow }}
           repository-cache: true
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - name: "Test"
         run: "bazel test --test_output=errors //..."
       - name: "Build binaries for ${{ matrix.os }}_${{ matrix.arch }}"
+        env:
+          TARGET_OS: ${{ matrix.os }}
+          TARGET_ARCH: ${{ matrix.arch }}
         run: |
           bazel build \
-            --platforms=@rules_go//go/toolchain:${{ matrix.os }}_${{ matrix.arch}} \
-            --//cmd/gotopt2:name_part_from_command_line=${{ matrix.os }}-${{ matrix.arch }} \
+            --platforms="@rules_go//go/toolchain:${TARGET_OS}_${TARGET_ARCH}" \
+            --//cmd/gotopt2:name_part_from_command_line="${TARGET_OS}-${TARGET_ARCH}" \
             //cmd/gotopt2:zip //cmd/gotopt2-generator:zip
       - name: "Publish ${{ matrix.os }}_${{ matrix.arch }}"
-        uses: ncipollo/release-action@v1.21.0
+        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -129,6 +138,10 @@ jobs:
   publish:
     needs: [tag, release]
     if: ${{ needs.tag.outputs.tag_name != '' }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/publish.yml
     with:
       tag_name: ${{ needs.tag.outputs.tag_name }}
@@ -143,7 +156,12 @@ jobs:
   publish-bcr:
     needs: [tag, publish]
     if: ${{ needs.tag.outputs.tag_name != '' }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/publish-bcr.yml
     with:
       tag_name: ${{ needs.tag.outputs.tag_name }}
-    secrets: inherit
+    secrets:
+      BCR_PUBLISH_TOKEN: ${{ secrets.BCR_PUBLISH_TOKEN }}
