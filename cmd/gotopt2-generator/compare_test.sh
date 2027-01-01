@@ -140,6 +140,19 @@ flags:
 '
 run_test "Basic" "$CONFIG_1" "--foo=bar" "--bool-flag" "pos1" "pos2"
 
+STRINGLIST_CONFIG='
+flags:
+- name: "items"
+  type: stringlist
+- name: "other"
+  type: string
+'
+run_test "StringListWhitespaceEquals" "$STRINGLIST_CONFIG" "--items= one , two ,, three "
+run_test "StringListWhitespaceSpace" "$STRINGLIST_CONFIG" "--items" " a , b "
+run_test "StringListSingleItem" "$STRINGLIST_CONFIG" "--items=solo"
+run_test "StringListTrailingComma" "$STRINGLIST_CONFIG" "--items=a,"
+run_test "StringListOnlyComma" "$STRINGLIST_CONFIG" "--items=,"
+
 SHORT_CONFIG='
 flags:
 - name: "foo"
@@ -226,5 +239,9 @@ TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="false
   run_test "EnvOverrideByCLI" "$ENV_CONFIG" "--db-password=cli" "--port=3000" "--debug" "--items=x,y"
 TEST_COMPARE_DB_PASS="" TEST_COMPARE_PORT="" TEST_COMPARE_DEBUG="" TEST_COMPARE_ITEMS="" TEST_COMPARE_API_KEY="k1" \
   run_test "EnvEmptyFallback" "$ENV_CONFIG"
+TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="false" TEST_COMPARE_ITEMS=" one ,, three " TEST_COMPARE_API_KEY="k1" \
+  run_test "EnvStringListWhitespace" "$ENV_CONFIG"
+TEST_COMPARE_DB_PASS="s3cret" TEST_COMPARE_PORT="9090" TEST_COMPARE_DEBUG="false" TEST_COMPARE_ITEMS="solo" TEST_COMPARE_API_KEY="k1" \
+  run_test "EnvStringListSingleItem" "$ENV_CONFIG"
 
 echo "All tests passed."

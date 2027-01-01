@@ -242,12 +242,21 @@ func (s *StringListFlag) Get() interface{} {
 	return s.args
 }
 
-// Set implements flag.Getter
+// Set implements flag.Getter.  The value is split on commas, leading and
+// trailing whitespace is trimmed from every item, and empty items are dropped.
 func (s *StringListFlag) Set(v string) error {
 	if v == "" {
 		return nil
 	}
-	s.args = strings.Split(v, ",")
+	var items []string
+	for _, item := range strings.Split(v, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		items = append(items, item)
+	}
+	s.args = items
 	return nil
 }
 
