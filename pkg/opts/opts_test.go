@@ -764,6 +764,97 @@ func TestSanitizeEnvName(t *testing.T) {
 	}
 }
 
+func TestStringListFlagSet(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{name: "single item", input: "one", want: []string{"one"}},
+		{name: "single item with whitespace", input: "  solo\t", want: []string{"solo"}},
+		{name: "multiple items", input: "one,two,three", want: []string{"one", "two", "three"}},
+		{name: "trims whitespace around items", input: "one, two , three ", want: []string{"one", "two", "three"}},
+		{name: "trims tabs and newlines", input: "\tone\n,\ttwo\r\n, three\t", want: []string{"one", "two", "three"}},
+		{name: "preserves whitespace inside items", input: " two words , another item ", want: []string{"two words", "another item"}},
+		{name: "drops empty items between commas", input: "a,,b", want: []string{"a", "b"}},
+		{name: "drops leading empty item", input: ",a", want: []string{"a"}},
+		{name: "drops trailing empty item", input: "a,", want: []string{"a"}},
+		{name: "only comma", input: ",", want: nil},
+		{name: "only empty items", input: ",, ,", want: nil},
+		{name: "empty string", input: "", want: nil},
+		{name: "only whitespace", input: " \t ", want: nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var f StringListFlag
+			if err := f.Set(test.input); err != nil {
+				t.Fatalf("Set(%q) error = %v", test.input, err)
+			}
+			if diff := cmp.Diff(test.want, f.Get().([]string)); diff != "" {
+				t.Errorf("Set(%q) mismatch (-want +got):\n%s", test.input, diff)
+			}
+		})
+	}
+	t.Run("String formats trimmed items", func(t *testing.T) {
+		var f StringListFlag
+		if err := f.Set(" one , two words ,, three "); err != nil {
+			t.Fatalf("Set error = %v", err)
+		}
+		if got, want := f.String(), "('one' 'two words' 'three')"; got != want {
+			t.Errorf("String() = %q, want %q", got, want)
+		}
+	})
+}
+
+func TestStringListRun(t *testing.T) {
+	const config = `flags:
+- name: "items"
+  type: stringlist
+  help: "Things"
+  env: GOTOPT2_TEST_LIST_ITEMS
+`
+	tests := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{name: "single item", value: "one", want: "('one')"},
+		{name: "single item with whitespace", value: " one\t", want: "('one')"},
+		{name: "multiple items", value: "one,two,three", want: "('one' 'two' 'three')"},
+		{name: "trims whitespace around items", value: "one, two , three ", want: "('one' 'two' 'three')"},
+		{name: "drops empty items between commas", value: "a,,b", want: "('a' 'b')"},
+		{name: "drops trailing empty item", value: "a,", want: "('a')"},
+		{name: "only comma", value: ",", want: "()"},
+		{name: "empty", value: "", want: "()"},
+	}
+	paths := []string{"--flag=value", "--flag value", "env"}
+	for _, test := range tests {
+		for _, path := range paths {
+			t.Run(test.name+"/"+path, func(t *testing.T) {
+				var args []string
+				switch path {
+				case "--flag=value":
+					t.Setenv("GOTOPT2_TEST_LIST_ITEMS", "")
+					args = []string{"--items=" + test.value}
+				case "--flag value":
+					t.Setenv("GOTOPT2_TEST_LIST_ITEMS", "")
+					args = []string{"--items", test.value}
+				case "env":
+					t.Setenv("GOTOPT2_TEST_LIST_ITEMS", test.value)
+				}
+				var out strings.Builder
+				if err := Run(strings.NewReader(config), args, &out); err != nil {
+					t.Fatalf("Run() error = %v", err)
+				}
+				want := "# gotopt2:generated:begin\ngotopt2_items__list=" + test.want + "\n# gotopt2:generated:end\n"
+				if diff := cmp.Diff(want, out.String()); diff != "" {
+					t.Errorf("Run() mismatch (-want +got):\n%s", diff)
+				}
+			})
+		}
+	}
+}
+
 func TestValidateShortFlags(t *testing.T) {
 	tests := []struct {
 		name    string

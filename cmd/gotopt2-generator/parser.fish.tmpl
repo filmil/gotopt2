@@ -53,7 +53,7 @@ function parse_args
   {{- else if eq .Type 4 }}
       case '--{{ .Name }}=*'{{ if .Short }} '-{{ .Short }}=*'{{ end }}
         set -l val (string replace -r '^[^=]+=' '' -- $argv[1])
-        set -l vals (string split "," -- $val)
+        set -l vals (string split "," -- $val | string trim | string match -r -v '^$')
         for v in $vals
           set -a -g {{ .ActualVarName }}__list $v
         end
@@ -66,7 +66,7 @@ function parse_args
           echo "missing value for --{{ .Name }}" >&2
           return 1
         end
-        set -l vals (string split "," -- $argv[2])
+        set -l vals (string split "," -- $argv[2] | string trim | string match -r -v '^$')
         for v in $vals
           set -a -g {{ .ActualVarName }}__list $v
         end
@@ -130,7 +130,7 @@ function parse_args
         return 142
     end
     {{- else if eq .Type 4 }}
-    set -l vals (string split "," -- "${{ .Env }}")
+    set -l vals (string split "," -- "${{ .Env }}" | string trim | string match -r -v '^$')
     for v in $vals
       set -a -g {{ .ActualVarName }}__list $v
     end

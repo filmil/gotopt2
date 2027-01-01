@@ -258,6 +258,8 @@ information provided in the configuration.
 | env | | Environment variable name to read the value from when the flag is not passed on the command line (precedence: CLI flag > env var > default). Optional. |
 | help | | The help text to set for the flag value. |
 
+Values of type `stringlist` are comma-separated; leading and trailing whitespace around each item is trimmed and empty items are ignored, both in `gotopt2` and in the generated Bash and Fish parsers.
+
 
 # Use Case
 
